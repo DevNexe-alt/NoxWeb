@@ -1,12 +1,36 @@
-﻿# NoxWeb library
+# NoxWeb library
+connect os
 
-config = {"static": "static", "templates": "templates"}
+config = {"static": "static", "templates": "templates", "root": false}
+
+define _is_absolute_path(value):
+    if string.startswith(value, "/") or string.startswith(value, "\\"):
+        result true
+    if len(value) > 2 and value[1] == ":" and (value[2] == "/" or value[2] == "\\"):
+        result true
+    result false
+
+define _resolve_app_path(value):
+    value = str(value)
+    if _is_absolute_path(value):
+        result value
+    root = _app_root()
+    result root + "/" + value
+
+define _app_root():
+    if config["root"] != false and config["root"] != "":
+        result config["root"]
+    try:
+        root = fs.script_dir()
+    except:
+        root = os.cwd()
+    result root
 
 class Web:
     define init(self):
         self.routes = []
-        self.static_dir = config["static"]
-        self.templates_dir = config["templates"]
+        self.static_dir = _resolve_app_path(config["static"])
+        self.templates_dir = _resolve_app_path(config["templates"])
         self.logging = true
 
     define route(self, method, path, handler=false):
@@ -28,13 +52,13 @@ class Web:
         http.serve(self.routes, port, {"static": self.static_dir, "log": self.logging})
 
     define static(self, path):
-        self.static_dir = path
-        config["static"] = path
+        self.static_dir = _resolve_app_path(path)
+        config["static"] = self.static_dir
         result self
 
     define templates(self, path):
-        self.templates_dir = path
-        config["templates"] = path
+        self.templates_dir = _resolve_app_path(path)
+        config["templates"] = self.templates_dir
         result self
 
     define log(self, on=true):
@@ -53,7 +77,9 @@ class Web:
         result self
 
 
-define web():
+define web(root=false):
+    if root != false:
+        config["root"] = str(root)
     result Web()
 
 class Blueprint:
@@ -94,10 +120,9 @@ define html(body, status=200):
 
 define render_template(name, data={}):
     path = name
-    if string.startswith(name, "/"):
-        path = name
-    else:
-        path = config["templates"] + "/" + name
+    if _is_absolute_path(name) == false:
+        template_dir = _resolve_app_path(config["templates"])
+        path = template_dir + "/" + name
     text = fs.read(path)
     for key in data:
         text = string.replace(text, "{{" + key + "}}", data[key])
